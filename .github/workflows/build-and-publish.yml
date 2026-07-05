@@ -3,10 +3,7 @@ name: Build & Publish
 on:
   push:
     branches: ["main"]
-  workflow_dispatch: {}   # allows manually re-running from the Actions tab
-
-env:
-  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  workflow_dispatch: {} # allows manually re-running from the Actions tab
 
 jobs:
   test:
@@ -20,6 +17,11 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Compute lowercase image name
+        # Docker requires lowercase repo names, but GitHub repo names can have
+        # uppercase letters - github.repository isn't safe to use as-is.
+        run: echo "IMAGE_NAME=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
