@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inspection report — {{ filename }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="brand">xlsx-guardrail</div>
+    <div class="tag">form 01 · identifier integrity check</div>
+  </div>
+
+  <div class="panel" style="margin-top:28px;">
+    {% if report.total_issues > 0 %}
+      <div class="stamp flagged">flagged</div>
+    {% else %}
+      <div class="stamp clean">clean</div>
+    {% endif %}
+
+    <div class="tag" style="font-family:var(--mono); font-size:12px; color:var(--ink-soft);">FILE</div>
+    <h1 style="font-size:24px; margin-top:4px;">{{ filename }}</h1>
+    <p class="sub" style="margin-bottom:0;">
+      {{ report.total_rows }} data row{{ 's' if report.total_rows != 1 else '' }} checked across
+      {{ report.headers|length }} column{{ 's' if report.headers|length != 1 else '' }}.
+    </p>
+
+    <div class="summary-grid">
+      <div class="summary-cell {{ 'has-issues' if report.total_issues > 0 else 'no-issues' }}">
+        <div class="num">{{ report.total_issues }}</div>
+        <div class="label">Flagged cells</div>
+      </div>
+      <div class="summary-cell {{ 'has-issues' if report.affected_columns|length > 0 else 'no-issues' }}">
+        <div class="num">{{ report.affected_columns|length }}</div>
+        <div class="label">Columns affected</div>
+      </div>
+      <div class="summary-cell no-issues">
+        <div class="num">{{ report.total_rows }}</div>
+        <div class="label">Rows checked</div>
+      </div>
+    </div>
+
+    <h2 class="section-title">Columns</h2>
+    <table class="cols">
+      <thead>
+        <tr><th>Column</th><th>Rule matched</th><th>Flags</th></tr>
+      </thead>
+      <tbody>
+        {% for col in report.columns %}
+        <tr>
+          <td>{{ col.name }}</td>
+          <td>{{ col.rule_applied or '—' }}</td>
+          <td class="{{ 'count-flagged' if col.issue_count > 0 else 'count-clean' }}">
+            {{ col.issue_count if col.issue_count > 0 else 'clean' }}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2 class="section-title">Corrected file</h2>
+    {% if correction_log %}
+      <p class="sub" style="font-size:13.5px; margin-bottom:18px;">
+        {{ correction_log|selectattr('status','equalto','fixed')|list|length }} cell(s) normalized to
+        Text format (value preserved), {{ correction_log|selectattr('status','equalto','needs_review')|list|length }}
+        flagged for manual review, and
+        <strong style="color:var(--flag);">{{ correction_log|selectattr('status','equalto','unrecoverable')|list|length }}
+        unrecoverable</strong> — precision already lost inside the source file before this tool ever saw it.
+        Flagged cells are colour-coded and commented directly in the workbook.
+      </p>
+      <a href="{{ url_for('download', token=download_token, name=download_name) }}" class="submit"
+         style="display:inline-block; text-decoration:none;">
+        Download corrected .xlsx →
+      </a>
+    {% else %}
+      <p class="sub" style="font-size:13.5px;">No identifier columns needed correction — nothing to download.</p>
+    {% endif %}
+
+    <h2 class="section-title">Flagged cells</h2>
+
+    {% if report.issues %}
+      <div class="filter-bar">
+        <button class="active" data-filter="all">All ({{ report.issues|length }})</button>
+        {% for itype in report.issues|map(attribute='issue_type')|unique|list %}
+          <button data-filter="{{ itype }}">{{ itype.replace('_', ' ') }}</button>
+        {% endfor %}
+      </div>
+
+      {% for issue in report.issues %}
+      <div class="issue-card" data-type="{{ issue.issue_type }}">
+        <div class="loc">
+          <span class="tag">{{ issue.issue_type.replace('_', ' ') }}</span>
+          {{ issue.column_name }} · data row {{ issue.row }} (Excel row {{ issue.row + 1 }})
+        </div>
+        <div class="compare">
+          <div class="k">raw xml</div>
+          <div class="raw-val"><span class="circled">{{ issue.raw_value }}</span></div>
+          <div class="k">openpyxl</div>
+          <div>{{ issue.openpyxl_value if issue.openpyxl_value is not none else '—' }}</div>
+          <div class="k">pandas</div>
+          <div>{{ issue.pandas_value if issue.pandas_value is not none else '—' }}</div>
+        </div>
+        <div class="detail">{{ issue.detail }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <div class="big">No discrepancies found.</div>
+        Every checked cell parsed identically across raw XML, openpyxl, and pandas.
+      </div>
+    {% endif %}
+
+  </div>
+
+  <a href="{{ url_for('index') }}" class="back">← Inspect another file</a>
+
+</div>
+
+<script>
+const buttons = document.querySelectorAll('.filter-bar button');
+const cards = document.querySelectorAll('.issue-card');
+buttons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    buttons.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const f = btn.dataset.filter;
+    cards.forEach(c => {
+      c.style.display = (f === 'all' || c.dataset.type === f) ? '' : 'none';
+    });
+  });
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>xlsx-guardrail — silent corruption inspector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="brand">xlsx-guardrail</div>
+    <div class="tag">form 01 · identifier integrity check</div>
+  </div>
+
+  <h1>Find what Excel quietly ruined.</h1>
+  <p class="sub">
+    Upload a spreadsheet and this checks every cell's raw stored value against
+    what openpyxl and pandas each parse it as. Built for ICCID, IMSI, and
+    other long digit identifiers that lose precision or leading zeros the
+    moment a tool treats them as numbers.
+  </p>
+
+  {% with messages = get_flashed_messages() %}
+    {% if messages %}
+      {% for m in messages %}
+        <div class="flash">{{ m }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+
+  <div class="panel">
+    <form action="{{ url_for('analyze') }}" method="post" enctype="multipart/form-data" id="form">
+      <label class="drop" id="drop">
+        <input type="file" name="file" id="file" accept=".xlsx,.xlsm" required>
+        <div class="drop-label">DRAG FILE HERE OR CLICK TO BROWSE — .XLSX / .XLSM</div>
+        <div class="drop-filename" id="filename"></div>
+      </label>
+
+      <div class="rule-list">
+        <div><span class="k">ICCID</span>18-22 digits, must start with 89</div>
+        <div><span class="k">IMSI</span>exactly 15 digits</div>
+        <div><span class="k">MSISDN</span>9-15 digits</div>
+        <div><span class="k">ANY COLUMN</span>leading-zero loss, scientific notation, raw/parsed drift</div>
+      </div>
+
+      <button type="submit" class="submit">Run inspection →</button>
+    </form>
+  </div>
+
+  <p class="sub" style="margin-top:24px; font-size:13px;">
+    Rules auto-match on column header text (columns named "iccid", "imsi",
+    "msisdn" etc). Everything else still gets checked for precision drift
+    and formatting loss regardless of column name.
+  </p>
+
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const input = document.getElementById('file');
+const filenameEl = document.getElementById('filename');
+
+input.addEventListener('change', () => {
+  if (input.files.length) filenameEl.textContent = input.files[0].name;
+});
+
+['dragover'].forEach(evt => {
+  drop.addEventListener(evt, e => { e.preventDefault(); drop.classList.add('drag'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  drop.addEventListener(evt, e => { e.preventDefault(); drop.classList.remove('drag'); });
+});
+drop.addEventListener('drop', e => {
+  if (e.dataTransfer.files.length) {
+    input.files = e.dataTransfer.files;
+    filenameEl.textContent = e.dataTransfer.files[0].name;
+  }
+});
+</script>
+
+</body>
+</html>

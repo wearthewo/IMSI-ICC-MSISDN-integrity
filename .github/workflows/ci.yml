@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches-ignore: ["main"]
+  pull_request:
+    branches: ["**"]
+  workflow_call: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: flake8 app.py guardrail.py tests/
+
+      - name: Test
+        run: pytest tests/ -v
+
+  docker-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start with docker compose (same as running it locally)
+        run: docker compose up -d --build
+
+      - name: Wait for it to come up
+        run: |
+          for i in $(seq 1 15); do
+            if curl -sf http://localhost:5000/ > /dev/null; then
+              echo "app is up"; exit 0
+            fi
+            sleep 1
+          done
+          echo "app did not respond in time"; docker compose logs; exit 1
+
+      - name: Smoke test - upload page loads
+        run: curl -sf http://localhost:5000/ | grep -q "xlsx-guardrail"
+
+      - name: Smoke test - analyze a real file end-to-end
+        run: |
+          pip install --quiet openpyxl
+          python3 -c "
+          import openpyxl
+          wb = openpyxl.Workbook(); ws = wb.active
+          ws.append(['IMSI', 'ICCID'])
+          ws.append(['310150123456789', '89883030000123456781'])
+          wb.save('smoke.xlsx')
+          "
+          curl -sf -F "file=@smoke.xlsx" http://localhost:5000/analyze | grep -q "No discrepancies found."
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Clean up
+        if: always()
+        run: docker compose down -v

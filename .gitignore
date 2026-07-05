@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+venv/
+.venv/
+
+# app runtime data - never commit uploaded/corrected files
+uploads/*
+!uploads/.gitkeep
+
+# secrets - never commit these
+.env
+*.pem
+*.key
+
+# TLS certs / ACME challenge files - fetched at deploy time, not stored in git
+certbot/conf/*
+certbot/www/*
+!certbot/conf/.gitkeep
+!certbot/www/.gitkeep
+
+# OS/editor cruft
+.DS_Store
+.vscode/
+*.swp

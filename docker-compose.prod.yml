@@ -1,0 +1,45 @@
+services:
+  xlsx-guardrail:
+    build: .
+    image: ${GUARDRAIL_IMAGE:-xlsx-guardrail:local}
+    # NOTE: no "ports:" here on purpose - the app is only reachable
+    # through nginx, over the internal docker network below.
+    environment:
+      - HOST=0.0.0.0
+      - PORT=5000
+      - GUARDRAIL_USER=${GUARDRAIL_USER:?set GUARDRAIL_USER in .env before shipping this online}
+      - GUARDRAIL_PASS=${GUARDRAIL_PASS:?set GUARDRAIL_PASS in .env before shipping this online}
+      - GUARDRAIL_SECRET_KEY=${GUARDRAIL_SECRET_KEY:?set GUARDRAIL_SECRET_KEY in .env before shipping this online}
+      - GUARDRAIL_FILE_TTL=3600
+    volumes:
+      - ./uploads:/app/uploads
+    restart: unless-stopped
+    networks:
+      - internal
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    depends_on:
+      - xlsx-guardrail
+    restart: unless-stopped
+    networks:
+      - internal
+
+  certbot:
+    image: certbot/certbot
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+    # renews twice a day if due; the initial cert must be issued manually first (see README)
+    entrypoint: >
+      /bin/sh -c "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot; sleep 12h & wait $${!}; done"
+
+networks:
+  internal:

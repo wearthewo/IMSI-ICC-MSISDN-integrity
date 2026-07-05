@@ -1,0 +1,16 @@
+services:
+  xlsx-guardrail:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=5000
+      # Uncomment to require login before the app is reachable:
+      - GUARDRAIL_USER=admin
+      - GUARDRAIL_PASS=pass
+      - GUARDRAIL_SECRET_KEY=secret
+      - GUARDRAIL_FILE_TTL=3600
+    volumes:
+      - ./uploads:/app/uploads
+    restart: unless-stopped
