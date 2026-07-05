@@ -30,6 +30,10 @@ jobs:
 
   docker-smoke-test:
     runs-on: ubuntu-latest
+    # must match the GUARDRAIL_USER / GUARDRAIL_PASS baked into docker-compose.yml
+    env:
+      DEMO_USER: admin
+      DEMO_PASS: pass
     steps:
       - uses: actions/checkout@v4
 
@@ -39,15 +43,20 @@ jobs:
       - name: Wait for it to come up
         run: |
           for i in $(seq 1 15); do
-            if curl -sf http://localhost:5000/ > /dev/null; then
+            if curl -sf -u "$DEMO_USER:$DEMO_PASS" http://localhost:5000/ > /dev/null; then
               echo "app is up"; exit 0
             fi
             sleep 1
           done
           echo "app did not respond in time"; docker compose logs; exit 1
 
-      - name: Smoke test - upload page loads
-        run: curl -sf http://localhost:5000/ | grep -q "xlsx-guardrail"
+      - name: Smoke test - unauthenticated request is correctly rejected
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:5000/)
+          [ "$status" = "401" ] || { echo "expected 401 without credentials, got $status"; exit 1; }
+
+      - name: Smoke test - upload page loads with credentials
+        run: curl -sf -u "$DEMO_USER:$DEMO_PASS" http://localhost:5000/ | grep -q "xlsx-guardrail"
 
       - name: Smoke test - analyze a real file end-to-end
         run: |
@@ -59,7 +68,7 @@ jobs:
           ws.append(['310150123456789', '89883030000123456781'])
           wb.save('smoke.xlsx')
           "
-          curl -sf -F "file=@smoke.xlsx" http://localhost:5000/analyze | grep -q "No discrepancies found."
+          curl -sf -u "$DEMO_USER:$DEMO_PASS" -F "file=@smoke.xlsx" http://localhost:5000/analyze | grep -q "No discrepancies found."
 
       - name: Show logs on failure
         if: failure()
